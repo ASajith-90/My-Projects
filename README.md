@@ -1,31 +1,105 @@
-# SeatLock — limited-capacity event booking
+SeatLock – Smart Event Booking System
 
-Flask + PostgreSQL (SQLite for local dev). Plain-JS UI at `/`. API under `/api`.
+A limited-capacity event booking application designed to manage event reservations reliably and prevent seat overbooking, even when multiple users attempt to book seats simultaneously.
 
-## Run locally
-```
-pip install flask            # (or: pip install -r requirements.txt)
-python app.py                # http://localhost:8000  (SQLite file seatlock.db)
-python tests/test_guarantees.py          # 10 tests: G1–G5, concurrency, validation
-python loadtest.py http://localhost:8000 200 20   # 200 users race for 20 seats
-```
-Production: set `DATABASE_URL` (Postgres). Optional: `HOLD_TTL_SECONDS` (default 120), `MAX_SEATS_PER_HOLD` (10).
+🚀 Project Overview
 
-## Deploy (Render, free)
-Push to GitHub → Render → New → Blueprint → pick repo (`render.yaml` creates web service + Postgres). Open the URL, then run `python loadtest.py <url> 200 20`.
+SeatLock is a web-based event booking system built using Python Flask and database transaction management. It supports user authentication, event creation, temporary seat reservations, booking confirmation and cancellation.
 
-## How each guarantee is enforced
-| | Mechanism |
-|---|---|
-| G1 no oversell | `UPDATE events SET available = available - :n WHERE id=:id AND available >= :n` (row lock, atomic) + `CHECK (available >= 0 AND available <= capacity)`. No if-check in Python decides anything. |
-| G2 expiry | Lazy sweep on every list/hold/my-bookings call: `held→expired` status flip, seats returned only if that UPDATE changed 1 row (so release happens once). Confirm also requires `expires_at > now` in SQL. |
-| G3 idempotency | `idempotency(user_id, key)` PRIMARY KEY inserted in the same transaction as the confirm. Replays return the stored booking (200); concurrent duplicates hit the PK and re-read. Same key on a different hold → 422. |
-| G4 owners only | Every confirm/cancel checks `reservation.user_id == token user` server-side → 403. All endpoints need a Bearer token → 401. |
-| G5 reconcile | `GET /api/reconcile` recomputes `capacity − held − confirmed` from reservation rows and compares to `events.available`. |
+The application focuses on reliable seat allocation and data consistency under concurrent booking requests.
 
-## API
-`POST /api/signup|login` · `POST /api/events {name,capacity}` · `GET /api/events` · `POST /api/events/:id/holds {seats}` ·
-`POST /api/holds/:id/confirm` (header `Idempotency-Key`) · `POST /api/reservations/:id/cancel` · `GET /api/me/reservations` · `GET /api/reconcile`
+✨ Key Features
 
-## Known trade-offs
-Lazy expiry (no background job) — correct but writes happen on reads. Cancelling a confirmed booking is allowed and refunds seats. Tokens don't expire (fine for this scope).
+- User registration and login
+- Event creation and event listing
+- Temporary seat reservation with automatic expiry
+- Booking confirmation and cancellation
+- Prevention of seat overbooking
+- Idempotent booking confirmation
+- User-specific reservation access
+- Database consistency reconciliation
+- Concurrent booking load testing
+
+🛠️ Technology Stack
+
+Component| Technology
+Backend| Python, Flask
+Frontend| HTML, CSS, JavaScript
+Database| PostgreSQL, SQLite
+Server| Gunicorn
+Testing| Python
+Deployment| Render
+
+⚙️ Installation and Setup
+
+1. Clone the repository
+
+git clone https://github.com/ASajith-90/My-Projects.git
+
+2. Open the project directory
+
+cd My-Projects
+
+3. Install dependencies
+
+pip install -r requirements.txt
+
+4. Run the application
+
+python app.py
+
+5. Open in your browser
+
+http://localhost:8000
+
+The application uses SQLite for local development by default.
+
+🧪 Testing
+
+Run the automated tests:
+
+python tests/test_guarantees.py
+
+Run the concurrent booking load test:
+
+python loadtest.py http://localhost:8000 200 20
+
+This simulates 200 users competing for 20 available seats.
+
+🔐 Reliability and Booking Guarantees
+
+- No Overbooking: Atomic database updates prevent available seats from becoming negative.
+- Automatic Expiry: Expired reservations release their seats.
+- Idempotency: Repeated confirmation requests do not create duplicate bookings.
+- Authorization: Users can only confirm or cancel their own reservations.
+- Reconciliation: Database availability is checked against reservation records.
+
+☁️ Deployment
+
+The project includes a "render.yaml" configuration for deployment using Render with PostgreSQL.
+
+For production, configure the "DATABASE_URL" environment variable.
+
+📁 Project Structure
+
+My-Projects/
+│
+├── static/
+├── tests/
+├── app.py
+├── loadtest.py
+├── requirements.txt
+├── render.yaml
+├── Procfile
+├── PROMPTS.md
+└── README.md
+
+👨‍💻 Developer
+
+Sajith
+
+GitHub: https://github.com/ASajith-90
+
+---
+
+Built to explore reliable backend development, database transactions, concurrency handling and event reservation systems.
