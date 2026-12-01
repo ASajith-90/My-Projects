@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SeatLock</title>
+<style>body{font:15px system-ui;max-width:760px;margin:0 auto;padding:12px;background:#f6f7f9;color:#111}.c{background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px;margin:10px 0}
+input,button{font:inherit;padding:8px;margin:3px 0}button{cursor:pointer;border:0;border-radius:6px;background:#2563eb;color:#fff;padding:8px 12px}button.g{background:#6b7280}button.r{background:#dc2626}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}.b{padding:2px 8px;border-radius:99px;background:#e5e7eb;font-size:12px}.held{background:#fde68a}.confirmed{background:#bbf7d0}
+#msg{position:sticky;top:0;background:#111;color:#fff;padding:8px;border-radius:6px;display:none}</style></head><body>
+<h2>🎟️ SeatLock</h2><div id="msg"></div><div id="auth" class="c"><b>Sign up / Log in</b><br>
+<input id="n" placeholder="Name (sign up only)"> <input id="e" placeholder="Email"> <input id="p" type="password" placeholder="Password (min 6)"><br>
+<button onclick="auth('signup')">Sign up</button> <button class="g" onclick="auth('login')">Log in</button></div>
+<div id="app" style="display:none"><div class="row"><span id="who"></span><button class="g" onclick="logout()">Log out</button></div>
+<div class="c"><b>Create event</b><br><input id="en" placeholder="Event name"> <input id="ec" type="number" min="1" placeholder="Capacity"> <button onclick="mk()">Create</button></div>
+<h3>Events</h3><div id="ev"></div><h3>My holds &amp; bookings</h3><div id="my"></div></div>
+<script>
+let T=localStorage.t||"",K=JSON.parse(localStorage.k||"{}"),maxN=10;const $=s=>document.getElementById(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function say(m){const x=$("msg");x.textContent=m;x.style.display="block";clearTimeout(say.t);say.t=setTimeout(()=>x.style.display="none",4000)}
+async function api(p,o={}){const r=await fetch("/api"+p,{method:o.method||"GET",headers:{"Content-Type":"application/json",...(T?{Authorization:"Bearer "+T}:{}),...(o.h||{})},body:o.body?JSON.stringify(o.body):undefined});
+const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d}
+const go=f=>async(...a)=>{try{await f(...a)}catch(e){say("⚠ "+e.message);if(/authentication/.test(e.message))logout()}};
+const auth=go(async k=>{const d=await api("/"+k,{method:"POST",body:{name:$("n").value,email:$("e").value,password:$("p").value}});T=d.token;localStorage.t=T;localStorage.u=d.user.name;show();});
+function logout(){T="";localStorage.t="";show()}
+function show(){$("auth").style.display=T?"none":"block";$("app").style.display=T?"block":"none";$("who").textContent="Signed in: "+(localStorage.u||"");if(T)load()}
+const mk=go(async()=>{await api("/events",{method:"POST",body:{name:$("en").value,capacity:parseInt($("ec").value)}});say("Event created");load()});
+const hold=go(async id=>{const d=await api(`/events/${id}/holds`,{method:"POST",body:{seats:parseInt($("s"+id).value)}});say(`Held ${d.hold.qty} seat(s) - confirm before it expires`);load()});
+const conf=go(async id=>{K[id]=K[id]||crypto.randomUUID();localStorage.k=JSON.stringify(K);const d=await api(`/holds/${id}/confirm`,{method:"POST",h:{"Idempotency-Key":K[id]}});say(d.idempotent_replay?"Already confirmed (same booking returned)":"Booked!");load()});
+const cancel=go(async id=>{await api(`/reservations/${id}/cancel`,{method:"POST"});say("Cancelled - seats released");load()});
+const load=go(async()=>{if(!T)return;const [a,b]=await Promise.all([api("/events"),api("/me/reservations")]);maxN=a.max_seats_per_hold;
+$("ev").innerHTML=a.events.map(e=>`<div class="c row"><div><b>${esc(e.name)}</b><br><span class="b">${e.available} / ${e.capacity} available</span> <span class="b held">${e.held} held</span> <span class="b confirmed">${e.confirmed} booked</span></div>
+<div><input id="s${e.id}" type="number" min="1" max="${maxN}" value="1" style="width:60px"><button ${e.available?"":"disabled"} onclick="hold('${e.id}')">Hold</button></div></div>`).join("")||"No events yet";
+$("my").innerHTML=b.reservations.map(r=>`<div class="c row"><div><b>${esc(r.event_name)}</b> × ${r.qty} <span class="b ${r.status}">${r.status}</span>${r.status=="held"?` <span data-x="${r.expires_at}"></span>`:""}</div>
+<div>${r.status=="held"?`<button onclick="conf('${r.id}')">Confirm</button> `:""}${["held","confirmed"].includes(r.status)?`<button class="r" onclick="cancel('${r.id}')">Cancel</button>`:""}</div></div>`).join("")||"Nothing yet"});
+setInterval(()=>document.querySelectorAll("[data-x]").forEach(s=>{const t=Math.max(0,Math.round(s.dataset.x-Date.now()/1000));s.textContent=`⏱ ${t}s left`;if(!t)load()}),1000);
+setInterval(()=>{if(T&&!document.activeElement.matches("input"))load()},4000);show();
+</script></body></html>
